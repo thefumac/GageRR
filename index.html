@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gage R&R 계산기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .table-input input {
+            @apply w-full p-2 border border-gray-300 rounded-md text-center;
+        }
+        .results-table th, .results-table td {
+            @apply px-4 py-2 border border-gray-300;
+        }
+        .results-table th {
+            @apply bg-gray-100 font-semibold text-left;
+        }
+        .results-table td {
+            @apply text-right;
+        }
+        /* Style for print output */
+        @media print {
+            body {
+                background-color: #fff;
+            }
+            .no-print {
+                display: none;
+            }
+            .print-area {
+                margin: 0;
+                padding: 0;
+            }
+            .print-area h1, .print-area h2 {
+                color: #000 !important;
+            }
+            .print-area table {
+                border-collapse: collapse;
+                width: 100%;
+            }
+            .print-area th, .print-area td {
+                border: 1px solid #000;
+                padding: 8px;
+            }
+            .print-area .judgment-box {
+                border: 1px solid #000;
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8 lg:p-10">
+    <div id="mainContent" class="max-w-4xl mx-auto bg-white p-6 sm:p-8 rounded-xl shadow-lg print-area">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Gage R&R 계산기</h1>
+        <p class="text-center text-gray-600 mb-8">측정 시스템의 반복성 및 재현성을 평가합니다.</p>
+
+        <!-- Configuration Section -->
+        <div class="mb-8 p-6 bg-blue-50 rounded-lg border border-blue-200 no-print">
+            <h2 class="text-xl font-semibold text-blue-800 mb-4">1. 연구 설정</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+                <div>
+                    <label for="numAppraisers" class="block text-sm font-medium text-gray-700 mb-1">작업자 수 (2 또는 3)</label>
+                    <input type="number" id="numAppraisers" value="3" min="2" max="3" class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="numParts" class="block text-sm font-medium text-gray-700 mb-1">부품 수 (5 또는 10)</label>
+                    <input type="number" id="numParts" value="10" min="5" max="10" class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="numTrials" class="block text-sm font-medium text-gray-700 mb-1">반복 측정 횟수 (2 또는 3)</label>
+                    <input type="number" id="numTrials" value="3" min="2" max="3" class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label for="toleranceUSL" class="block text-sm font-medium text-gray-700 mb-1">공정 허용오차 상한 (USL)</label>
+                    <input type="number" id="toleranceUSL" value="10" step="any" class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="toleranceLSL" class="block text-sm font-medium text-gray-700 mb-1">공정 허용오차 하한 (LSL)</label>
+                    <input type="number" id="toleranceLSL" value="0" step="any" class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                </div>
+            </div>
+            <button onclick="generateTable()" class="mt-6 w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition duration-300 shadow-md">
+                측정 입력 테이블 생성
+            </button>
+        </div>
+
+        <!-- Data Input Section -->
+        <div class="mb-8 p-6 bg-gray-50 rounded-lg border border-gray-200 no-print">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">2. 측정값 입력</h2>
+            <div id="measurementTableContainer" class="overflow-x-auto">
+                <!-- Measurement table will be generated here -->
+                <p class="text-gray-500 text-center py-4">상단에서 설정을 입력하고 '측정 입력 테이블 생성' 버튼을 눌러주세요.</p>
+            </div>
+            <button onclick="calculateGageRNR()" class="mt-6 w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition duration-300 shadow-md">
+                Gage R&R 계산 및 판정
+            </button>
+            <div id="errorMessage" class="text-red-600 mt-4 text-center font-medium hidden"></div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="mb-8 p-6 bg-purple-50 rounded-lg border border-purple-200">
+            <h2 class="text-xl font-semibold text-purple-800 mb-4">3. 분석 결과</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full bg-white rounded-lg results-table">
+                    <thead>
+                        <tr>
+                            <th>변동성 요소</th>
+                            <th>값 ($$\sigma$$)</th>
+                            <th>% 기여도 (% Contribution)</th>
+                            <th>% 공차 (% Tolerance)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>반복성 (EV)</td>
+                            <td id="resultEV"></td>
+                            <td id="resultEV_Perc"></td>
+                            <td>-</td>
+                        </tr>
+                        <tr>
+                            <td>재현성 (AV)</td>
+                            <td id="resultAV"></td>
+                            <td id="resultAV_Perc"></td>
+                            <td>-</td>
+                        </tr>
+                        <tr>
+                            <td>**Gage R&R (GRR)**</td>
+                            <td id="resultGRR" class="font-bold"></td>
+                            <td id="resultGRR_Perc" class="font-bold"></td>
+                            <td id="resultGRR_Tol" class="font-bold"></td>
+                        </tr>
+                        <tr>
+                            <td>부품 간 변동 (PV)</td>
+                            <td id="resultPV"></td>
+                            <td id="resultPV_Perc"></td>
+                            <td>-</td>
+                        </tr>
+                        <tr>
+                            <td>총 변동 (TV)</td>
+                            <td id="resultTV"></td>
+                            <td id="resultTV_Perc"></td>
+                            <td>-</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-6 p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                <h3 class="text-lg font-semibold text-yellow-800 mb-2">NDC (Number of Distinct Categories)</h3>
+                <p id="resultNDC" class="text-gray-800 text-lg font-bold"></p>
+            </div>
+        </div>
+
+        <!-- Judgment Section -->
+        <div class="p-6 bg-teal-50 rounded-lg border border-teal-200">
+            <h2 class="text-xl font-semibold text-teal-800 mb-4">4. 판정 결과</h2>
+            <div id="judgmentResult" class="text-gray-800 text-lg font-bold judgment-box">
+                <p class="text-gray-500">계산 후 판정 결과가 여기에 표시됩니다.</p>
+            </div>
+        </div>
+        
+        <!-- Print Button -->
+        <div class="mt-8 no-print">
+            <button onclick="printReport()" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition duration-300 shadow-md">
+                결과 리포트 인쇄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Constants for K1, K2, K3 based on AIAG MSA Manual (Typical values)
+        const K1_CONSTANTS = { 2: 0.8862, 3: 0.5908 }; // Trials
+        const K2_CONSTANTS = { 2: 0.7071, 3: 0.5231 }; // Appraisers
+        const K3_CONSTANTS = { 5: 0.4030, 10: 0.3146 }; // Parts (Only for 5 or 10 parts as per manual's common tables)
+
+        let numAppraisers, numParts, numTrials;
+        let toleranceUSL, toleranceLSL;
+
+        function getK1(trials) {
+            return K1_CONSTANTS[trials];
+        }
+
+        function getK2(appraisers) {
+            return K2_CONSTANTS[appraisers];
+        }
+
+        function getK3(parts) {
+            return K3_CONSTANTS[parts];
+        }
+
+        function showErrorMessage(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+        }
+
+        function hideErrorMessage() {
+            document.getElementById('errorMessage').classList.add('hidden');
+        }
+
+        function generateTable() {
+            hideErrorMessage();
+            numAppraisers = parseInt(document.getElementById('numAppraisers').value);
+            numParts = parseInt(document.getElementById('numParts').value);
+            numTrials = parseInt(document.getElementById('numTrials').value);
+
+            if (isNaN(numAppraisers) || isNaN(numParts) || isNaN(numTrials) ||
+                numAppraisers < 2 || numAppraisers > 3 ||
+                (numParts !== 5 && numParts !== 10) || // Only 5 or 10 parts supported by K3 constants
+                numTrials < 2 || numTrials > 3) {
+                showErrorMessage("유효한 작업자 수 (2 또는 3), 부품 수 (5 또는 10), 반복 측정 횟수 (2 또는 3)를 입력해주세요.");
+                return;
+            }
+
+            let tableHTML = `<table class="min-w-full bg-white rounded-lg shadow-sm table-input">
+                                <thead>
+                                    <tr class="bg-gray-100">
+                                        <th class="px-4 py-2 border border-gray-300 text-left">작업자</th>
+                                        <th class="px-4 py-2 border border-gray-300 text-left">부품</th>`;
+            for (let t = 1; t <= numTrials; t++) {
+                tableHTML += `<th class="px-4 py-2 border border-gray-300 text-center">측정 ${t}</th>`;
+            }
+            tableHTML += `</tr></thead><tbody>`;
+
+            for (let i = 0; i < numAppraisers; i++) {
+                for (let j = 0; j < numParts; j++) {
+                    tableHTML += `<tr>
+                                    <td class="px-4 py-2 border border-gray-300 text-left">${String.fromCharCode(65 + i)}</td>
+                                    <td class="px-4 py-2 border border-gray-300 text-left">${j + 1}</td>`;
+                    for (let k = 0; k < numTrials; k++) {
+                        tableHTML += `<td class="px-2 py-1 border border-gray-300"><input type="number" step="any" id="data_${i}_${j}_${k}" class="text-right"></td>`;
+                    }
+                    tableHTML += `</tr>`;
+                }
+            }
+            tableHTML += `</tbody></table>`;
+            document.getElementById('measurementTableContainer').innerHTML = tableHTML;
+            resetResults(); // Clear previous results when table is regenerated
+        }
+
+        function resetResults() {
+            document.getElementById('resultEV').textContent = '';
+            document.getElementById('resultAV').textContent = '';
+            document.getElementById('resultGRR').textContent = '';
+            document.getElementById('resultPV').textContent = '';
+            document.getElementById('resultTV').textContent = '';
+            document.getElementById('resultEV_Perc').textContent = '';
+            document.getElementById('resultAV_Perc').textContent = '';
+            document.getElementById('resultGRR_Perc').textContent = '';
+            document.getElementById('resultPV_Perc').textContent = '';
+            document.getElementById('resultTV_Perc').textContent = '';
+            document.getElementById('resultGRR_Tol').textContent = '';
+            document.getElementById('resultNDC').textContent = '';
+            document.getElementById('judgmentResult').innerHTML = '<p class="text-gray-500">계산 후 판정 결과가 여기에 표시됩니다.</p>';
+        }
+
+        function calculateGageRNR() {
+            hideErrorMessage();
+            toleranceUSL = parseFloat(document.getElementById('toleranceUSL').value);
+            toleranceLSL = parseFloat(document.getElementById('toleranceLSL').value);
+            const TOL = toleranceUSL - toleranceLSL;
+
+            if (isNaN(TOL) || TOL <= 0) {
+                showErrorMessage("유효한 공차 (USL > LSL)를 입력해주세요.");
+                return;
+            }
+
+            const data = [];
+            for (let i = 0; i < numAppraisers; i++) {
+                data[i] = [];
+                for (let j = 0; j < numParts; j++) {
+                    data[i][j] = [];
+                    for (let k = 0; k < numTrials; k++) {
+                        const value = parseFloat(document.getElementById(`data_${i}_${j}_${k}`).value);
+                        if (isNaN(value)) {
+                            showErrorMessage("모든 측정값을 숫자로 입력해주세요.");
+                            return;
+                        }
+                        data[i][j][k] = value;
+                    }
+                }
+            }
+
+            // A. 범위 (Range) 계산
+            let R_values = []; // R_ij for each appraiser-part combination
+            let R_appraiser_avg = new Array(numAppraisers).fill(0); // R_i_bar
+            let X_appraiser_avg = new Array(numAppraisers).fill(0); // X_i_bar for Appraiser average
+            let X_part_avg = new Array(numParts).fill(0); // X_j_bar for Part average
+            let total_sum = 0;
+            let total_count = 0;
+
+            for (let i = 0; i < numAppraisers; i++) {
+                let appraiser_sum = 0;
+                let appraiser_count = 0;
+                let appraiser_ranges_sum = 0;
+
+                for (let j = 0; j < numParts; j++) {
+                    const part_measurements = data[i][j];
+                    const max_val = Math.max(...part_measurements);
+                    const min_val = Math.min(...part_measurements);
+                    const range_ij = max_val - min_val;
+                    R_values.push(range_ij);
+                    appraiser_ranges_sum += range_ij;
+
+                    const part_sum_for_appraiser = part_measurements.reduce((sum, val) => sum + val, 0);
+                    appraiser_sum += part_sum_for_appraiser;
+                    appraiser_count += numTrials;
+
+                    // For X_part_avg (summing up all measurements for a part across all appraisers and trials)
+                    X_part_avg[j] += part_sum_for_appraiser;
+
+                    total_sum += part_sum_for_appraiser;
+                    total_count += numTrials;
+                }
+                R_appraiser_avg[i] = appraiser_ranges_sum / numParts;
+                X_appraiser_avg[i] = appraiser_sum / appraiser_count;
+            }
+
+            const R_double_bar = R_appraiser_avg.reduce((sum, val) => sum + val, 0) / numAppraisers;
+
+            // B. 평균 (Average) 계산
+            const X_double_bar = total_sum / total_count;
+
+            for (let j = 0; j < numParts; j++) {
+                X_part_avg[j] /= (numAppraisers * numTrials);
+            }
+
+            // C. 변동성 계산 (Variation Components)
+            const K1 = getK1(numTrials);
+            const K2 = getK2(numAppraisers);
+            const K3 = getK3(numParts); // Note: K3 only for 5 or 10 parts
+
+            if (!K1 || !K2 || !K3) {
+                 showErrorMessage("K1, K2, K3 상수를 찾을 수 없습니다. 설정 값을 확인해주세요.");
+                 return;
+            }
+
+            // EV (Equipment Variation)
+            const EV = R_double_bar * K1;
+
+            // AV (Appraiser Variation)
+            const X_diff_appraiser = Math.max(...X_appraiser_avg) - Math.min(...X_appraiser_avg);
+            let AV_squared_term = (X_diff_appraiser * K2) ** 2 - (EV ** 2 / (numParts * numTrials));
+            const AV = Math.sqrt(Math.max(0, AV_squared_term)); // Ensure non-negative under sqrt
+
+            // GRR (Gage Repeatability & Reproducibility)
+            const GRR = Math.sqrt(EV ** 2 + AV ** 2);
+
+            // PV (Part Variation)
+            const X_diff_part = Math.max(...X_part_avg) - Math.min(...X_part_avg);
+            const PV = X_diff_part * K3;
+
+            // TV (Total Variation)
+            const TV = Math.sqrt(GRR ** 2 + PV ** 2);
+
+            // D. 백분율 변동 계산 (% Contribution)
+            const EV_Perc = (TV === 0) ? 0 : (EV / TV) * 100;
+            const AV_Perc = (TV === 0) ? 0 : (AV / TV) * 100;
+            const GRR_Perc = (TV === 0) ? 0 : (GRR / TV) * 100;
+            const PV_Perc = (TV === 0) ? 0 : (PV / TV) * 100;
+            const TV_Perc = 100; // Total is always 100%
+
+            // E. 공정 허용오차에 대한 백분율 (% Tolerance)
+            const GRR_Tol = (TOL === 0) ? 0 : (GRR / TOL) * 100;
+
+            // NDC (Number of Distinct Categories)
+            const NDC = (GRR === 0) ? 0 : Math.floor((PV / GRR) * 1.41);
+
+            // Display Results
+            document.getElementById('resultEV').textContent = EV.toFixed(4);
+            document.getElementById('resultAV').textContent = AV.toFixed(4);
+            document.getElementById('resultGRR').textContent = GRR.toFixed(4);
+            document.getElementById('resultPV').textContent = PV.toFixed(4);
+            document.getElementById('resultTV').textContent = TV.toFixed(4);
+
+            document.getElementById('resultEV_Perc').textContent = EV_Perc.toFixed(2) + '%';
+            document.getElementById('resultAV_Perc').textContent = AV_Perc.toFixed(2) + '%';
+            document.getElementById('resultGRR_Perc').textContent = GRR_Perc.toFixed(2) + '%';
+            document.getElementById('resultPV_Perc').textContent = PV_Perc.toFixed(2) + '%';
+            document.getElementById('resultTV_Perc').textContent = TV_Perc.toFixed(2) + '%';
+
+            document.getElementById('resultGRR_Tol').textContent = GRR_Tol.toFixed(2) + '%';
+            document.getElementById('resultNDC').textContent = NDC;
+
+            // Judgment
+            let judgmentText = '';
+            let judgmentColor = '';
+
+            if (GRR_Perc < 10 && NDC >= 5) {
+                judgmentText = '측정 시스템: 매우 양호 (수용 가능)';
+                judgmentColor = 'text-green-700';
+            } else if ((GRR_Perc >= 10 && GRR_Perc < 30) && (NDC >= 2 && NDC < 5)) {
+                judgmentText = '측정 시스템: 조건부 수용 가능 (개선 필요)';
+                judgmentColor = 'text-yellow-700';
+            } else if (GRR_Perc >= 30 || NDC < 2) {
+                judgmentText = '측정 시스템: 수용 불가 (즉각적인 개선 필요)';
+                judgmentColor = 'text-red-700';
+            } else {
+                 judgmentText = '측정 시스템: 결과 해석 필요 (기준에 명확히 부합하지 않음)';
+                 judgmentColor = 'text-gray-700';
+            }
+
+            document.getElementById('judgmentResult').innerHTML = `<p class="${judgmentColor}">${judgmentText}</p>`;
+        }
+
+        // Add a new function to handle printing
+        function printReport() {
+            // Check if results are available
+            const grrPerc = document.getElementById('resultGRR_Perc').textContent;
+            if (grrPerc === '') {
+                showErrorMessage('먼저 Gage R&R 계산을 실행해주세요.');
+                return;
+            }
+            
+            // Open a new window and write the report content
+            const printContents = document.getElementById('mainContent').innerHTML;
+            const originalContents = document.body.innerHTML;
+            const title = document.title;
+
+            // Hide UI elements that are not part of the report
+            const noPrintElements = document.querySelectorAll('.no-print');
+            noPrintElements.forEach(el => el.style.display = 'none');
+
+            // Print the report section
+            window.print();
+
+            // Restore the original UI after printing
+            noPrintElements.forEach(el => el.style.display = '');
+        }
+
+        // Initialize table on page load with default values
+        document.addEventListener('DOMContentLoaded', generateTable);
+    </script>
+</body>
+</html>
